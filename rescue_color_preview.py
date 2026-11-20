@@ -25,16 +25,17 @@ MAX_FRAME_GAP_MS = 250
 
 
 class StopCheck:
-    def __init__(self):
+    def __init__(self, target_color=TARGET_COLOR):
+        self.target_color = target_color
         self.last_frame = None
         self.bounds = {}
 
     def update(self, centers, now):
         # 指定物料和至少一个参照物料都要有唯一的色块。
-        if TARGET_COLOR not in centers or len(centers) < 2:
+        if self.target_color not in centers or len(centers) < 2:
             self.bounds = {}
             self.last_frame = None
-            return "TARGET_LOST" if TARGET_COLOR not in centers else "INSUFFICIENT_TRACKS"
+            return "TARGET_LOST" if self.target_color not in centers else "INSUFFICIENT_TRACKS"
 
         restart = (
             self.last_frame is None
