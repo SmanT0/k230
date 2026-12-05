@@ -18,6 +18,18 @@ THRESHOLDS = (
 )
 MIN_PIXELS = 150
 REPORT_INTERVAL_MS = 500
+# 独立运行时选择 RED、BLUE、BLACK，或用 None 查看原整球定位。
+PREVIEW_COLOR = "RED"
+# 三种球共用同一安置区，坐标基于 640×480。
+AREA_ROI = (535, 265, 105, 110)
+# 各颜色的像素门槛分别标定。
+AREA_PRESENCE = {
+    "RED": (AREA_ROI, 500),
+    "BLUE": (AREA_ROI, 200),
+    "BLACK": (AREA_ROI, 1000),
+}
+THRESHOLD_BY_COLOR = dict(THRESHOLDS)
+CALIBRATION_MIN_PIXELS = 20
 
 
 def is_ball_candidate(blob, roi):
@@ -43,8 +55,35 @@ def locate_balls(img, roi):
     return results
 
 
+def show_area_patch(img, label, settings, calibration=False):
+    roi, min_pixels = settings
+    blobs = img.find_blobs([THRESHOLD_BY_COLOR[label]], roi=roi,
+                           pixels_threshold=min(min_pixels, CALIBRATION_MIN_PIXELS)
+                           if calibration else min_pixels)
+    img.draw_rectangle(roi, color=(0, 255, 255))
+    if blobs:
+        patch = max(blobs, key=lambda blob: blob.pixels())
+        pixels = patch.pixels()
+        color = (255, 255, 255) if pixels >= min_pixels else (255, 255, 0)
+        img.draw_rectangle(patch.rect(), color=color, thickness=2)
+        return pixels
+    return 0
+
+
 def show_frame(jpeg, report):
     img = jpeg.to_rgb565()
+    if PREVIEW_COLOR is not None:
+        calibration = PREVIEW_COLOR in ("RED", "BLACK")
+        settings = AREA_PRESENCE[PREVIEW_COLOR]
+        pixels = show_area_patch(img, PREVIEW_COLOR, settings, calibration)
+        if report:
+            min_pixels = settings[1]
+            print("AREA", PREVIEW_COLOR, "present:", pixels >= min_pixels, "pixels:", pixels)
+            if calibration:
+                print("标定预览，像素门槛:", min_pixels, "ROI:", settings[0])
+        Display.show_image(img)
+        return
+
     results = locate_balls(img, BALL_ROI)
     ref_x = img.width() // 2
     img.draw_rectangle(BALL_ROI, color=(0, 255, 255))
@@ -82,7 +121,10 @@ def main():
     try:
         if not UVC.start(cvt=False):
             raise RuntimeError("无法启动 USB 视频流")
-        print("球定位测试: RED / BLUE / BLACK")
+        if PREVIEW_COLOR is not None:
+            print("安置区在位测试，青框内检测目标颜色", PREVIEW_COLOR)
+        else:
+            print("球定位测试: RED / BLUE / BLACK")
         last_preview = None
         last_report = None
         while True:
